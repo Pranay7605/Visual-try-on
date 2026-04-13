@@ -16,10 +16,11 @@ if sys.platform == "win32":
 init_error = None
 # Initialize Gradio Client for the state-of-the-art IDM-VTON Space
 try:
-    client = Client(
-        "yisol/IDM-VTON",
-        hf_token=os.getenv("HF_TOKEN")
-    )
+    # Use token from Render environment
+    os.environ["HF_TOKEN"] = os.getenv("HF_TOKEN")
+
+    client = Client("yisol/IDM-VTON")
+
 except Exception as e:
     init_error = str(e)
     print(f"Warning: Could not connect to IDM-VTON space immediately. {e}")
