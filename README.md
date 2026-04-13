@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # AI Fashion Fit & Virtual Try-On System
 
 This is a full-stack web application that allows users to upload a full-body photo and a clothing item, and the AI will automatically generate a realistic output where the garment is perfectly fitted and overlaid on the user's body.
@@ -67,3 +68,6 @@ You need **Node.js (18+)** and **Python (3.9+)** installed on your system.
 4. Drag & drop the **Garment** photo in Step 2.
 5. Click **Generate Try-On**.
 6. The AI will process it and provide a "Before and After" slider and predict your recommended size.
+=======
+# Visual-try-on
+>>>>>>> 76a688eace9266e9e124a1fa0fc08c9855a53725
