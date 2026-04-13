@@ -6,10 +6,9 @@ WORKDIR /app
 
 # Install system dependencies (required if any CV tools are added back later)
 RUN apt-get update && apt-get install -y \
-    libgl1-mesa-glx \
+    libgl1 \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
-
 # Copy requirements
 COPY requirements.txt .
 
