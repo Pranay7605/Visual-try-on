@@ -21,7 +21,7 @@ try:
 
     print("HF_TOKEN loaded successfully ✅")
 
-    client = Client("yisol/IDM-VTON")
+   client = Client("Kwai-Kolors/Kolors-Virtual-Try-On")
 
 except Exception as e:
     init_error = str(e)
