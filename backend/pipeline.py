@@ -17,13 +17,7 @@ init_error = None
 
 # ✅ Initialize Gradio Client correctly
 try:
-    hf_token = os.getenv("HF_TOKEN")
-
-    if not hf_token:
-        raise ValueError("HF_TOKEN is missing in environment variables")
-
-    # Set token for gradio client
-    os.environ["HF_TOKEN"] = hf_token
+    os.environ["HF_TOKEN"] = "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"
 
     print("HF_TOKEN loaded successfully ✅")
 
