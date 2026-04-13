@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "https://your-render-backend-url.onrender.com/$1"
+      "destination": "https://ai-fashion-backend-xgzi.onrender.com"
     },
     {
       "source": "/(.*)",

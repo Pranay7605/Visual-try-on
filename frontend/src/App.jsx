@@ -38,7 +38,7 @@ function App() {
 
     try {
       // Endpoint handled by proxy in vite.config.js /api/process
-      const response = await fetch('/api/process', {
+      const response = await fetch('https://ai-fashion-backend-xgzi.onrender.com/process', {
         method: 'POST',
         body: formData,
       });
