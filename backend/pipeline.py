@@ -21,7 +21,10 @@ try:
 
     print("HF_TOKEN loaded successfully ✅")
 
-   client = Client("Kwai-Kolors/Kolors-Virtual-Try-On")
+ client = Client(
+    "Kwai-Kolors/Kolors-Virtual-Try-On",
+    hf_token="your_token_here"
+)
 
 except Exception as e:
     init_error = str(e)
