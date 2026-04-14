@@ -5,6 +5,8 @@ import os
 import io
 import uuid
 import asyncio
+import shutil
+from PIL import Image
 from pipeline import process_tryon
 
 app = FastAPI(title="AI Fashion Fit API")
@@ -81,7 +83,16 @@ async def process_images(
         # Save output
         output_filename = f"result_{uuid.uuid4().hex}.png"
         output_path = os.path.join(OUTPUT_DIR, output_filename)
-        result_img.save(output_path, "PNG")
+        
+        # 🔥 HANDLE PATH vs IMAGE OBJECT
+        if isinstance(result_img, str) and os.path.exists(result_img):
+            # If it's a file path (typical for gradio_client), move it
+            shutil.move(result_img, output_path)
+        elif hasattr(result_img, "save"):
+            # If it's a PIL Image, save it
+            result_img.save(output_path, "PNG")
+        else:
+            raise HTTPException(status_code=500, detail=f"Unexpected result type from VTON pipeline: {type(result_img)}")
         
         return JSONResponse({
             "status": "success",

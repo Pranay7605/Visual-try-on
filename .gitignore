@@ -13,3 +13,7 @@ __pycache__/
 # OS
 .DS_Store
 Thumbs.db
+
+# AI Fit Project
+backend/outputs/
+backend/uploads/

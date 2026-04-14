@@ -27,43 +27,42 @@ function App() {
   };
 
   const processTryOn = async () => {
-    if (!userImage || !garmentImage) return;
-    
-    setIsProcessing(true);
-    setError(null);
-    
-    const formData = new FormData();
-    formData.append('user_image', userImage);
-    formData.append('garment_image', garmentImage);
+  if (!userImage || !garmentImage) return;
 
-    try {
-      // Endpoint handled by proxy in vite.config.js /api/process
-      const response = await fetch('https://ai-fashion-backend-xgzi.onrender.com/process', {
-        method: 'POST',
-        body: formData,
-      });
+  setIsProcessing(true);
+  setError(null);
 
-      if (!response.ok) {
-        const errData = await response.json();
-        throw new Error(errData.detail || 'Failed to process images');
-      }
+  const formData = new FormData();
+  formData.append('user_image', userImage);
+  formData.append('garment_image', garmentImage);
 
-      const data = await response.json();
-      
-      // We prepend the url but fetch handles proxy, let's assume /api handles it
-      // Wait, the backend returns "/result/filename". We need to call via backend base URL if running separately, or through proxy.
-      setResult({
-        imageUrl: `/api${data.result_url}`,
-        size: data.recommended_size
-      });
-      
-    } catch (err) {
-      console.error(err);
-      setError(err.message || 'An error occurred during processing.');
-    } finally {
-      setIsProcessing(false);
+  try {
+    const response = await fetch('http://127.0.0.1:8000/process', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const data = await response.json();  // ✅ only once
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Failed to process images");
     }
-  };
+
+    console.log("API RESPONSE:", data);
+
+    const backendUrl = "http://127.0.0.1:8000";
+    setResult({
+      imageUrl: `${backendUrl}${data.result_url}`,
+      size: data.recommended_size || "XL"
+    });
+
+  } catch (err) {
+    console.error(err);
+    setError(err.message || 'An error occurred during processing.');
+  } finally {
+    setIsProcessing(false);
+  }
+};
 
   const resetAll = () => {
     setUserImage(null);
