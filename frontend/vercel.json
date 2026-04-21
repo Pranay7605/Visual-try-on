@@ -1,8 +1,8 @@
 {
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": "https://ai-fashion-backend-xgzi.onrender.com"
+      "source": "/api/:path*",
+      "destination": "https://ai-fashion-backend-xgzi.onrender.com/:path*"
     },
     {
       "source": "/(.*)",

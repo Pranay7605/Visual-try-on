@@ -1,72 +1,98 @@
-from gradio_client import Client, handle_file
-import tempfile
 import os
+import tempfile
+from dotenv import load_dotenv
+from gradio_client import Client, handle_file
 
-# 🔥 Initialize client globally to avoid repeated handshakes
-# This significantly improves performance for subsequent calls
-try:
-    print("📡 Connecting to IDM-VTON Space...")
-    client = Client("yisol/IDM-VTON")
-except Exception as e:
-    print(f"⚠️ Warning: Failed to initialize VTON client: {e}")
-    client = None
+
+def get_colab_url():
+    """Re-reads .env on every request — no backend restart needed after URL update."""
+    load_dotenv(override=True)
+    return (os.getenv("SPACE_ID") or "").strip()
+
+
+def call_api(client_url, user_path, garment_path, endpoint="/tryon"):
+    """Call any IDM-VTON compatible endpoint."""
+    kwargs = {"httpx_kwargs": {"timeout": 360.0}}
+    client = Client(client_url, **kwargs)
+    result = client.predict(
+        dict={"background": handle_file(user_path), "layers": [], "composite": None},
+        garm_img=handle_file(garment_path),
+        garment_des="Upper-body",
+        is_checked=True,
+        is_checked_crop=False,
+        denoise_steps=30,
+        seed=-1,
+        api_name=endpoint
+    )
+    if isinstance(result, (list, tuple)) and len(result) > 0:
+        out = result[0]
+    else:
+        out = result
+    if isinstance(out, dict):
+        out = out.get("path") or out.get("url") or list(out.values())[0]
+    return out
+
 
 def process_tryon(user_bytes, garment_bytes):
-    if not client:
-        # Try to re-initialize once if it failed at startup
-        try:
-            temp_client = Client("yisol/IDM-VTON")
-        except Exception as e:
-            raise Exception(f"VTON Client is not available: {str(e)}")
-    else:
-        temp_client = client
+    print("🚀 Starting Virtual Try-On...")
 
-    print("🚀 Calling IDM-VTON API...")
-
-    # 🔥 Save bytes to temp files (essential for gradio_client)
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as user_file:
-        user_file.write(user_bytes)
-        user_path = user_file.name
-
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as garment_file:
-        garment_file.write(garment_bytes)
-        garment_path = garment_file.name
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as f1:
+        f1.write(user_bytes)
+        user_path = f1.name
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as f2:
+        f2.write(garment_bytes)
+        garment_path = f2.name
 
     try:
-        # 🔥 Call model with correct parameter names for IDM-VTON API
-        # The API expects a dictionary for the person image (ImageEditor)
-        # and 'garm_img' for the garment image.
-        result = temp_client.predict(
+        colab_url = get_colab_url()
+
+        # 1. Try Colab local inference (no quota, runs IDM-VTON locally on Colab GPU)
+        if colab_url:
+            print(f"📡 Trying Colab: {colab_url}")
+            try:
+                output = call_api(colab_url, user_path, garment_path, "/tryon")
+                print(f"✅ Colab success: {output}")
+                return output
+            except Exception as e:
+                print(f"⚠️ Colab failed: {e}")
+
+        # 2. Direct HuggingFace fallback
+        print("📡 Trying HuggingFace directly...")
+        hf_token = os.getenv("HF_TOKEN", "")
+        hf_kwargs = {"httpx_kwargs": {"timeout": 300.0}}
+        if hf_token:
+            hf_kwargs["token"] = hf_token
+        client = Client("yisol/IDM-VTON", **hf_kwargs)
+        result = client.predict(
             dict={"background": handle_file(user_path), "layers": [], "composite": None},
             garm_img=handle_file(garment_path),
-            garment_des="garment", # Placeholder description
+            garment_des="Upper-body",
             is_checked=True,
             is_checked_crop=False,
             denoise_steps=30,
-            seed=42,
+            seed=-1,
             api_name="/tryon"
         )
-
-        print("🧠 RAW RESULT:", result)
-
-        # 🔥 Extract output image path
         if isinstance(result, (list, tuple)) and len(result) > 0:
-            output_image_path = result[0]
+            out = result[0]
         else:
-            output_image_path = result
-
-        print("✅ FINAL IMAGE PATH:", output_image_path)
-
-        # Clean up input temp files
-        os.unlink(user_path)
-        os.unlink(garment_path)
-
-        # 🔥 Return the local file path and a mock size
-        return output_image_path, "XL"
+            out = result
+        if isinstance(out, dict):
+            out = out.get("path") or out.get("url") or list(out.values())[0]
+        print(f"✅ HuggingFace success: {out}")
+        return out
 
     except Exception as e:
-        # Clean up on failure
-        if os.path.exists(user_path): os.unlink(user_path)
-        if os.path.exists(garment_path): os.unlink(garment_path)
-        print("❌ VTON ERROR:", str(e))
-        raise e # Re-raise to let main.py handle it correctly
+        error_msg = str(e)
+        if "IndexError" in error_msg:
+            msg = "AI Error: Could not detect a full body in the photo. Please upload a full standing photo (head to waist/feet) where your chest and arms are clearly visible."
+            print(f"❌ VTON failed (Bad Input Photo): {msg}")
+            raise Exception(msg)
+            
+        print(f"❌ All sources failed: {error_msg}")
+        raise Exception(error_msg)
+
+    finally:
+        for p in [user_path, garment_path]:
+            if os.path.exists(p):
+                os.unlink(p)

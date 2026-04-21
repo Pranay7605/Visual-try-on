@@ -1,116 +1,101 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-import os
-import io
-import uuid
+from fastapi.staticfiles import StaticFiles
 import asyncio
+import os
 import shutil
-from PIL import Image
+import uuid
+import socket
+
 from pipeline import process_tryon
 
-app = FastAPI(title="AI Fashion Fit API")
+app = FastAPI()
 
-# Allow CORS for frontend
+OUTPUT_DIR = "outputs"
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+app.mount("/outputs", StaticFiles(directory=OUTPUT_DIR), name="outputs")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Adjust in production
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Setup directories
-UPLOAD_DIR = "uploads"
-OUTPUT_DIR = "outputs"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
-os.makedirs(OUTPUT_DIR, exist_ok=True)
-
 @app.get("/")
-def health_check():
+def root():
     return {"status": "ok", "message": "AI Fashion Fit API is running."}
-
-# Mock dataset for outfit recommendations
-OUTFIT_DB = [
-    {"id": 1, "name": "Classic White Tee", "type": "Tops", "gender": "unisex", "occasion": "casual", "weather": "warm", "image": "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=400&q=80"},
-    {"id": 2, "name": "Navy Business Suit", "type": "Outerwear", "gender": "male", "occasion": "formal", "weather": "cool", "image": "https://images.unsplash.com/photo-1594938298598-7c912ae1ef1b?auto=format&fit=crop&w=400&q=80"},
-    {"id": 3, "name": "Summer Floral Dress", "type": "Full Body", "gender": "female", "occasion": "party", "weather": "hot", "image": "https://images.unsplash.com/photo-1572804013309-8c98e09f1cb4?auto=format&fit=crop&w=400&q=80"},
-    {"id": 4, "name": "Cozy Wool Sweater", "type": "Tops", "gender": "unisex", "occasion": "casual", "weather": "cold", "image": "https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?auto=format&fit=crop&w=400&q=80"},
-    {"id": 5, "name": "Athletic Wear Set", "type": "Full Body", "gender": "unisex", "occasion": "gym", "weather": "warm", "image": "https://images.unsplash.com/photo-1518310383802-640c2de311b2?auto=format&fit=crop&w=400&q=80"}
-]
 
 @app.get("/recommendations")
 def get_recommendations(gender: str = "unisex", occasion: str = "casual", weather: str = "warm"):
-    """
-    Returns outfit recommendations based on basic criteria.
-    """
-    results = []
-    for item in OUTFIT_DB:
-        if (item["gender"] == gender or item["gender"] == "unisex") and \
-           (item["occasion"] == occasion) and \
-           (item["weather"] == weather or item["weather"] == "warm"):
-            results.append(item)
-            
-    # Fallback if too restrictive
-    if not results:
-        results = [OUTFIT_DB[0], OUTFIT_DB[3]]
-        
-    return JSONResponse({"recommendations": results})
+    return [
+        {"id": 1, "name": "Classic Linen Shirt", "category": "Upper-body", "price": 45.00},
+        {"id": 2, "name": "Relaxed Chinos", "category": "Lower-body", "price": 55.00},
+    ]
 
 @app.post("/process")
 async def process_images(
     user_image: UploadFile = File(...),
     garment_image: UploadFile = File(...)
 ):
-    """
-    Endpoint to receive user and garment images, process them,
-    and return the path to the result image and recommended size.
-    """
     try:
+        print("🚀 API HIT")
         user_bytes = await user_image.read()
         garment_bytes = await garment_image.read()
-        
-        # Process the images in a separate thread so it doesn't block the FastAPI event loop
-        # We wrap it in a strict 120-second timeout since SOTA diffusion models take 40-60s per generation.
-        try:
-            future = asyncio.to_thread(process_tryon, user_bytes, garment_bytes)
-            result_img, recommended_size = await asyncio.wait_for(future, timeout=120.0)
-        except asyncio.TimeoutError:
-            raise HTTPException(status_code=504, detail="The operation timed out after 2 minutes. The HuggingFace GenAI space is taking extremely long to process.")
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=str(e))
-            
-        # Save output
-        output_filename = f"result_{uuid.uuid4().hex}.png"
-        output_path = os.path.join(OUTPUT_DIR, output_filename)
-        
-        # 🔥 HANDLE PATH vs IMAGE OBJECT
-        if isinstance(result_img, str) and os.path.exists(result_img):
-            # If it's a file path (typical for gradio_client), move it
-            shutil.move(result_img, output_path)
-        elif hasattr(result_img, "save"):
-            # If it's a PIL Image, save it
-            result_img.save(output_path, "PNG")
-        else:
-            raise HTTPException(status_code=500, detail=f"Unexpected result type from VTON pipeline: {type(result_img)}")
-        
-        return JSONResponse({
-            "status": "success",
-            "result_url": f"/result/{output_filename}",
-            "recommended_size": recommended_size
-        })
 
+        future = asyncio.to_thread(process_tryon, user_bytes, garment_bytes)
+        result_path = await asyncio.wait_for(future, timeout=370.0)
+
+        if not result_path:
+            raise Exception("No result path returned.")
+
+        filename = f"out_{uuid.uuid4().hex[:8]}.png"
+        final_path = os.path.join(OUTPUT_DIR, filename)
+
+        if isinstance(result_path, str) and result_path.startswith("http"):
+            import httpx
+            async with httpx.AsyncClient() as client:
+                resp = await client.get(result_path, timeout=60.0)
+                if resp.status_code == 200:
+                    with open(final_path, "wb") as f:
+                        f.write(resp.content)
+                else:
+                    raise Exception(f"Failed to download result from {result_path}")
+        else:
+            if not os.path.exists(result_path):
+                raise Exception(f"Local result not found: {result_path}")
+            shutil.copy(result_path, final_path)
+
+        print(f"✅ RESULT SAVED: {final_path}")
+        return {
+            "status": "success",
+            "result_url": f"/outputs/{filename}",
+            "recommended_size": "XL"
+        }
+
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=504, detail="Processing timed out.")
     except Exception as e:
+        print("❌ ERROR:", str(e))
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.get("/result/{filename}")
-def get_result(filename: str):
-    """Serve the processed image."""
-    file_path = os.path.join(OUTPUT_DIR, filename)
-    if not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="Result not found.")
-    return FileResponse(file_path)
+
+def find_free_port(start=8001, end=8010):
+    """Find a free port automatically."""
+    for port in range(start, end):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if s.connect_ex(('localhost', port)) != 0:
+                return port
+    return start  # fallback
+
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    port = find_free_port()
+    if port != 8001:
+        print(f"⚠️  Port 8001 is busy. Starting on port {port} instead.")
+        print(f"⚠️  Update App.jsx fetch URL to http://127.0.0.1:{port}/process")
+    else:
+        print(f"✅ Starting on port {port}")
+    uvicorn.run(app, host="0.0.0.0", port=port)

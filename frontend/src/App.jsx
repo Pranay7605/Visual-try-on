@@ -37,28 +37,32 @@ function App() {
   formData.append('garment_image', garmentImage);
 
   try {
-    const response = await fetch('http://127.0.0.1:8000/process', {
+    const response = await fetch('/api/process', {
       method: 'POST',
       body: formData,
     });
 
-    const data = await response.json();  // ✅ only once
-
     if (!response.ok) {
+      const data = await response.json().catch(() => ({ detail: "Server error occurred" }));
       throw new Error(data.detail || "Failed to process images");
     }
 
+    const data = await response.json();
     console.log("API RESPONSE:", data);
 
-    const backendUrl = "http://127.0.0.1:8000";
+    const backendUrl = "/api";
     setResult({
-      imageUrl: `${backendUrl}${data.result_url}`,
+      imageUrl: `${backendUrl}${data.result_url}?t=${Date.now()}`,
       size: data.recommended_size || "XL"
     });
 
   } catch (err) {
-    console.error(err);
-    setError(err.message || 'An error occurred during processing.');
+    console.error("VTON Error:", err);
+    if (err.message && err.message.toLowerCase().includes('fetch')) {
+      setError('Cannot connect to API. If running locally, please restart your frontend (npm run dev) so proxy changes apply, and ensure backend is running.');
+    } else {
+      setError(err.message || 'An error occurred during processing.');
+    }
   } finally {
     setIsProcessing(false);
   }
