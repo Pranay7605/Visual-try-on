@@ -71,7 +71,7 @@ async def process_images(
         return {
             "status": "success",
             "result_url": f"/outputs/{filename}",
-            "recommended_size": "XL"
+            "recommended_size": "L"
         }
 
     except asyncio.TimeoutError:
