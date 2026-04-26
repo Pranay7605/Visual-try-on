@@ -1,7 +1,8 @@
 fastapi
 uvicorn
-python-multipart
-gradio-client>=0.11.0
-httpx
+opencv-python
+mediapipe
+rembg
 pillow
-python-dotenv
+numpy
+python-multipart
